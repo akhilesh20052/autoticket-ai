@@ -1,0 +1,15 @@
+﻿services:
+  - type: web
+    name: autoticket-ai
+    env: python
+    buildCommand: "pip install -r requirements.txt"
+    startCommand: "uvicorn app.main:app --host 0.0.0.0 --port $PORT"
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.0
+      - key: PROJECT_NAME
+        value: "AutoTicket AI"
+      - key: DEBUG
+        value: "False"
+      - key: SECRET_KEY
+        generateValue: true

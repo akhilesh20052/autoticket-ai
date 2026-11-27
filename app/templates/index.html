@@ -1,0 +1,1125 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AutoTicket AI | Autonomous Customer Support & SLA Copilot</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                            900: '#312e81'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="/static/css/custom.css">
+    <!-- Alpine.js -->
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.0/dist/cdn.min.js"></script>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100 antialiased" x-data="dashboard()">
+
+    <!-- Toast Notification -->
+    <div x-show="notificationMessage" 
+         x-transition:enter="transition ease-out duration-300"
+         x-transition:enter-start="opacity-0 transform translate-y-3 scale-95"
+         x-transition:enter-end="opacity-100 transform translate-y-0 scale-100"
+         x-transition:leave="transition ease-in duration-200"
+         x-transition:leave-start="opacity-100 transform translate-y-0 scale-100"
+         x-transition:leave-end="opacity-0 transform translate-y-3 scale-95"
+         class="fixed bottom-6 right-6 z-50 flex items-center gap-3 px-5 py-3.5 rounded-2xl shadow-2xl glass-panel border border-indigo-500/30"
+         :class="{'border-emerald-500/40 text-emerald-300 glow-success': notificationType === 'success', 'border-rose-500/40 text-rose-300 glow-urgent': notificationType === 'error', 'border-indigo-500/40 text-indigo-300 glow-brand': notificationType === 'info'}">
+        <i class="fa-solid fa-sparkles text-indigo-400 text-sm" :class="{'fa-circle-check text-emerald-400': notificationType === 'success', 'fa-triangle-exclamation text-rose-400': notificationType === 'error'}"></i>
+        <span class="text-xs font-semibold" x-text="notificationMessage"></span>
+    </div>
+
+    <!-- Navigation Header -->
+    <header class="sticky top-0 z-40 glass-panel border-b border-slate-800/80 bg-slate-950/80 backdrop-blur-xl">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <!-- Brand -->
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-pink-500 flex items-center justify-center shadow-lg shadow-indigo-500/25 border border-white/10">
+                    <i class="fa-solid fa-headset text-white text-base"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="font-extrabold text-base tracking-tight bg-gradient-to-r from-white via-slate-100 to-indigo-300 bg-clip-text text-transparent">AutoTicket AI</span>
+                        <span class="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/10 border border-indigo-500/30 text-indigo-400 font-bold uppercase tracking-wider">v2.0 Pro</span>
+                    </div>
+                    <p class="text-[11px] text-slate-400 font-medium">Autonomous Triage, RAG Deflection & SLA Copilot</p>
+                </div>
+            </div>
+
+            <!-- Navigation Tabs -->
+            <nav class="hidden md:flex items-center gap-1 bg-slate-900/80 p-1 rounded-xl border border-slate-800">
+                <button @click="activeTab = 'tickets'" 
+                        :class="activeTab === 'tickets' ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30' : 'text-slate-400 hover:text-white'"
+                        class="px-4 py-2 rounded-lg text-xs font-semibold transition flex items-center gap-2">
+                    <i class="fa-solid fa-ticket"></i> Tickets Queue
+                </button>
+                <button @click="activeTab = 'analytics'; loadAnalytics()" 
+                        :class="activeTab === 'analytics' ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30' : 'text-slate-400 hover:text-white'"
+                        class="px-4 py-2 rounded-lg text-xs font-semibold transition flex items-center gap-2">
+                    <i class="fa-solid fa-chart-pie"></i> Analytics & SLAs
+                </button>
+                <button @click="activeTab = 'customer_portal'" 
+                        :class="activeTab === 'customer_portal' ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30' : 'text-slate-400 hover:text-white'"
+                        class="px-4 py-2 rounded-lg text-xs font-semibold transition flex items-center gap-2">
+                    <i class="fa-solid fa-shield-halved text-emerald-400"></i> Self-Service Help
+                </button>
+                <button @click="activeTab = 'playground'" 
+                        :class="activeTab === 'playground' ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30' : 'text-slate-400 hover:text-white'"
+                        class="px-4 py-2 rounded-lg text-xs font-semibold transition flex items-center gap-2">
+                    <i class="fa-solid fa-wand-magic-sparkles text-amber-400"></i> AI Playground
+                </button>
+            </nav>
+
+            <!-- Actions & Role Switcher -->
+            <div class="flex items-center gap-3">
+                <!-- Live WebSocket Radar Indicator -->
+                <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900/90 border border-slate-800 text-[11px] text-slate-300 font-medium">
+                    <div class="relative flex items-center justify-center w-2 h-2">
+                        <span class="absolute w-3.5 h-3.5 rounded-full bg-emerald-400/40 radar-ring" x-show="wsConnected"></span>
+                        <span class="relative w-2 h-2 rounded-full" :class="wsConnected ? 'bg-emerald-400' : 'bg-rose-500'"></span>
+                    </div>
+                    <span x-text="wsConnected ? 'Live Stream' : 'Offline'"></span>
+                </div>
+
+                <!-- Demo Profile Switcher -->
+                <div class="flex items-center bg-slate-900 border border-slate-800 rounded-xl p-1 text-xs">
+                    <button @click="switchDemoUser('admin')" 
+                            :class="currentUser && currentUser.role === 'admin' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'"
+                            class="px-2.5 py-1 rounded-lg font-medium transition flex items-center gap-1.5" title="Switch to Admin">
+                        <i class="fa-solid fa-shield-cat text-[10px]"></i> Admin
+                    </button>
+                    <button @click="switchDemoUser('agent')" 
+                            :class="currentUser && currentUser.role === 'agent' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'"
+                            class="px-2.5 py-1 rounded-lg font-medium transition flex items-center gap-1.5" title="Switch to Support Agent">
+                        <i class="fa-solid fa-user-tie text-[10px]"></i> Agent
+                    </button>
+                    <button @click="switchDemoUser('customer')" 
+                            :class="currentUser && currentUser.role === 'customer' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'"
+                            class="px-2.5 py-1 rounded-lg font-medium transition flex items-center gap-1.5" title="Switch to Customer">
+                        <i class="fa-solid fa-user text-[10px]"></i> Customer
+                    </button>
+                </div>
+
+                <!-- API Docs Button -->
+                <a href="/docs" target="_blank" class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800/80 hover:bg-slate-700 text-slate-300 transition border border-slate-700/80">
+                    <i class="fa-solid fa-code text-indigo-400"></i> API Docs
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+
+        <!-- ================= TAB 1: TICKETS QUEUE ================= -->
+        <section x-show="activeTab === 'tickets'" x-transition>
+            <!-- Top Controls -->
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+                <div>
+                    <h1 class="text-2xl font-extrabold tracking-tight text-white flex items-center gap-3">
+                        <span>Customer Support Inbox</span>
+                        <span class="text-xs px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-indigo-400 font-mono font-bold" x-text="`${tickets.length} tickets`"></span>
+                    </h1>
+                    <p class="text-xs text-slate-400 mt-1">Autonomous triage, SLA countdown clocks, sentiment analysis & Co-Pilot replies.</p>
+                </div>
+
+                <!-- View Switcher & Action Buttons -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <!-- Kanban / Table Toggle -->
+                    <div class="flex items-center bg-slate-900 border border-slate-800 rounded-xl p-0.5 text-xs mr-2">
+                        <button @click="viewMode = 'table'"
+                                :class="viewMode === 'table' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'"
+                                class="px-3 py-1.5 rounded-lg font-semibold transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-table-list"></i> Table
+                        </button>
+                        <button @click="viewMode = 'kanban'"
+                                :class="viewMode === 'kanban' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'"
+                                class="px-3 py-1.5 rounded-lg font-semibold transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-columns"></i> Kanban
+                        </button>
+                    </div>
+
+                    <button @click="exportCsv()" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-emerald-400 text-xs font-semibold shadow-sm transition flex items-center gap-1.5" title="Export tickets to CSV">
+                        <i class="fa-solid fa-file-csv"></i> Export CSV
+                    </button>
+                    <button @click="showNewTicketModal = true" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-lg shadow-indigo-600/30 transition flex items-center gap-2">
+                        <i class="fa-solid fa-plus"></i> New Ticket
+                    </button>
+                    <button @click="loadTickets()" class="p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-white transition" title="Refresh">
+                        <i class="fa-solid fa-rotate-right"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Quick Filter Chips -->
+            <div class="flex flex-wrap items-center gap-2 mb-4">
+                <button @click="setQuickFilter('all')" 
+                        :class="selectedQuickFilter === 'all' ? 'bg-indigo-600/20 text-indigo-300 border-indigo-500/50' : 'bg-slate-900/80 text-slate-400 border-slate-800 hover:text-white'"
+                        class="px-3 py-1 rounded-full text-xs font-semibold border transition">
+                    All Tickets
+                </button>
+                <button @click="setQuickFilter('urgent')" 
+                        :class="selectedQuickFilter === 'urgent' ? 'bg-rose-500/20 text-rose-300 border-rose-500/50' : 'bg-slate-900/80 text-slate-400 border-slate-800 hover:text-rose-400'"
+                        class="px-3 py-1 rounded-full text-xs font-semibold border transition flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span> 🔥 Urgent Priority
+                </button>
+                <button @click="setQuickFilter('risk')" 
+                        :class="selectedQuickFilter === 'risk' ? 'bg-amber-500/20 text-amber-300 border-amber-500/50' : 'bg-slate-900/80 text-slate-400 border-slate-800 hover:text-amber-400'"
+                        class="px-3 py-1 rounded-full text-xs font-semibold border transition flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> ⚠️ SLA At Risk (&lt; 2h)
+                </button>
+                <button @click="setQuickFilter('breached')" 
+                        :class="selectedQuickFilter === 'breached' ? 'bg-rose-600/30 text-rose-300 border-rose-600/60' : 'bg-slate-900/80 text-slate-400 border-slate-800 hover:text-rose-400'"
+                        class="px-3 py-1 rounded-full text-xs font-semibold border transition flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-rose-600"></span> 🚨 SLA Breached
+                </button>
+                <button @click="setQuickFilter('open')" 
+                        :class="selectedQuickFilter === 'open' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50' : 'bg-slate-900/80 text-slate-400 border-slate-800 hover:text-emerald-400'"
+                        class="px-3 py-1 rounded-full text-xs font-semibold border transition flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> 📬 Open Queue
+                </button>
+                <button @click="setQuickFilter('resolved')" 
+                        :class="selectedQuickFilter === 'resolved' ? 'bg-purple-500/20 text-purple-300 border-purple-500/50' : 'bg-slate-900/80 text-slate-400 border-slate-800 hover:text-purple-400'"
+                        class="px-3 py-1 rounded-full text-xs font-semibold border transition flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-purple-400"></span> ✅ Resolved
+                </button>
+            </div>
+
+            <!-- Detailed Filters Bar -->
+            <div class="glass-panel p-4 rounded-2xl mb-6 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
+                <!-- Search -->
+                <div class="relative">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-3 text-xs text-slate-400"></i>
+                    <input type="text" x-model="searchQuery" @input.debounce.300ms="loadTickets()"
+                           placeholder="Search title, ID, text..."
+                           class="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-900/90 border border-slate-800 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500">
+                </div>
+
+                <!-- Status Filter -->
+                <div>
+                    <select x-model="filterStatus" @change="loadTickets()"
+                            class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-slate-800 text-xs text-slate-300 focus:outline-none focus:border-indigo-500">
+                        <option value="">All Statuses</option>
+                        <option value="open">Open</option>
+                        <option value="in_progress">In Progress</option>
+                        <option value="resolved">Resolved</option>
+                        <option value="closed">Closed</option>
+                    </select>
+                </div>
+
+                <!-- Priority Filter -->
+                <div>
+                    <select x-model="filterPriority" @change="loadTickets()"
+                            class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-slate-800 text-xs text-slate-300 focus:outline-none focus:border-indigo-500">
+                        <option value="">All Priorities</option>
+                        <option value="urgent">Urgent</option>
+                        <option value="high">High</option>
+                        <option value="medium">Medium</option>
+                        <option value="low">Low</option>
+                    </select>
+                </div>
+
+                <!-- Category Filter -->
+                <div>
+                    <select x-model="filterCategory" @change="loadTickets()"
+                            class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-slate-800 text-xs text-slate-300 focus:outline-none focus:border-indigo-500">
+                        <option value="">All Categories</option>
+                        <option value="billing">Billing & Invoices</option>
+                        <option value="technical">Technical & API</option>
+                        <option value="account">Account Access</option>
+                        <option value="bug">Bug Report</option>
+                        <option value="feature_request">Feature Request</option>
+                    </select>
+                </div>
+
+                <!-- SLA Filter -->
+                <div>
+                    <select x-model="filterSla" @change="loadTickets()"
+                            class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-slate-800 text-xs text-slate-300 focus:outline-none focus:border-indigo-500">
+                        <option value="">All SLA States</option>
+                        <option value="risk">⚠️ SLA At Risk (&lt; 2h)</option>
+                        <option value="breached">🚨 SLA Breached</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- VIEW 1: TABLE VIEW -->
+            <div x-show="viewMode === 'table'" class="glass-panel rounded-2xl overflow-hidden border border-slate-800/90">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-900/90 text-slate-400 border-b border-slate-800 uppercase tracking-wider text-[10px] font-bold">
+                            <tr>
+                                <th class="py-3.5 px-4">Ticket</th>
+                                <th class="py-3.5 px-4">Category</th>
+                                <th class="py-3.5 px-4">Priority & Urgency</th>
+                                <th class="py-3.5 px-4">SLA Clock</th>
+                                <th class="py-3.5 px-4">Customer & Sentiment</th>
+                                <th class="py-3.5 px-4">Status & CSAT</th>
+                                <th class="py-3.5 px-4">Assigned Agent</th>
+                                <th class="py-3.5 px-4 text-right">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-800/60">
+                            <template x-for="t in tickets" :key="t.id">
+                                <tr @click="openTicketDetails(t.id)" class="hover:bg-slate-900/60 cursor-pointer transition">
+                                    <!-- Ticket ID & Title -->
+                                    <td class="py-3.5 px-4">
+                                        <div class="font-mono text-[11px] text-indigo-400 font-bold" x-text="t.ticket_number"></div>
+                                        <div class="text-slate-200 font-semibold text-xs mt-0.5 line-clamp-1 max-w-xs" x-text="t.title"></div>
+                                    </td>
+
+                                    <!-- Category Badge -->
+                                    <td class="py-3.5 px-4">
+                                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-900 border border-slate-800 text-slate-300">
+                                            <i class="fa-solid" :class="{
+                                                'fa-credit-card text-emerald-400': t.category === 'billing',
+                                                'fa-server text-blue-400': t.category === 'technical',
+                                                'fa-user-lock text-amber-400': t.category === 'account',
+                                                'fa-bug text-rose-400': t.category === 'bug',
+                                                'fa-lightbulb text-purple-400': t.category === 'feature_request',
+                                                'fa-circle-question text-slate-400': t.category === 'general'
+                                            }"></i>
+                                            <span x-text="t.category.replace('_', ' ').toUpperCase()"></span>
+                                        </span>
+                                    </td>
+
+                                    <!-- Priority & Urgency Meter -->
+                                    <td class="py-3.5 px-4">
+                                        <div class="flex items-center gap-2">
+                                            <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider"
+                                                  :class="{
+                                                      'bg-rose-500/10 text-rose-400 border border-rose-500/30': t.priority === 'urgent',
+                                                      'bg-amber-500/10 text-amber-400 border border-amber-500/30': t.priority === 'high',
+                                                      'bg-blue-500/10 text-blue-400 border border-blue-500/30': t.priority === 'medium',
+                                                      'bg-slate-500/10 text-slate-400 border border-slate-500/30': t.priority === 'low'
+                                                  }" x-text="t.priority"></span>
+                                            <span class="text-[11px] text-slate-400 font-mono font-semibold" x-text="`${t.ai_urgency_score || 5}/10`"></span>
+                                        </div>
+                                    </td>
+
+                                    <!-- SLA Countdown Clock -->
+                                    <td class="py-3.5 px-4 font-mono">
+                                        <span class="px-2 py-0.5 rounded text-[10px] font-semibold border"
+                                              :class="{
+                                                  'bg-rose-500/10 text-rose-400 border-rose-500/30': formatSla(t).status === 'breached',
+                                                  'bg-amber-500/10 text-amber-400 border-amber-500/30': formatSla(t).status === 'risk',
+                                                  'bg-emerald-500/10 text-emerald-400 border-emerald-500/30': formatSla(t).status === 'normal' || formatSla(t).status === 'resolved'
+                                              }" x-text="formatSla(t).text"></span>
+                                    </td>
+
+                                    <!-- Customer & Sentiment -->
+                                    <td class="py-3.5 px-4">
+                                        <div class="font-medium text-slate-300" x-text="t.customer ? t.customer.full_name : 'Customer'"></div>
+                                        <div class="flex items-center gap-1.5 mt-0.5">
+                                            <span class="text-[10px] px-1.5 py-0.2 rounded font-medium"
+                                                  :class="{
+                                                      'text-rose-400 bg-rose-500/10': t.ai_sentiment === 'frustrated',
+                                                      'text-amber-400 bg-amber-500/10': t.ai_sentiment === 'negative',
+                                                      'text-emerald-400 bg-emerald-500/10': t.ai_sentiment === 'positive',
+                                                      'text-slate-400 bg-slate-500/10': t.ai_sentiment === 'neutral'
+                                                  }" x-text="t.ai_sentiment || 'neutral'"></span>
+                                        </div>
+                                    </td>
+
+                                    <!-- Status & CSAT -->
+                                    <td class="py-3.5 px-4">
+                                        <div class="flex items-center gap-1.5">
+                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase"
+                                                  :class="{
+                                                      'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30': t.status === 'open',
+                                                      'bg-blue-500/10 text-blue-400 border border-blue-500/30': t.status === 'in_progress',
+                                                      'bg-purple-500/10 text-purple-400 border border-purple-500/30': t.status === 'resolved',
+                                                      'bg-slate-800 text-slate-400 border border-slate-700': t.status === 'closed'
+                                                  }">
+                                                <span class="w-1.5 h-1.5 rounded-full" :class="{
+                                                    'bg-emerald-400': t.status === 'open',
+                                                    'bg-blue-400': t.status === 'in_progress',
+                                                    'bg-purple-400': t.status === 'resolved',
+                                                    'bg-slate-400': t.status === 'closed'
+                                                }"></span>
+                                                <span x-text="t.status.replace('_', ' ')"></span>
+                                            </span>
+                                            <span x-show="t.csat_rating" class="text-amber-400 font-bold text-[10px] flex items-center gap-0.5 ml-1" title="Customer CSAT Rating">
+                                                <i class="fa-solid fa-star text-[9px]"></i> <span x-text="t.csat_rating"></span>
+                                            </span>
+                                        </div>
+                                    </td>
+
+                                    <!-- Assigned Agent -->
+                                    <td class="py-3.5 px-4">
+                                        <div class="flex items-center gap-2">
+                                            <div class="w-6 h-6 rounded-full bg-indigo-600/30 text-indigo-300 font-bold flex items-center justify-center text-[10px] border border-indigo-500/30">
+                                                <span x-text="t.assigned_agent ? t.assigned_agent.full_name.charAt(0) : '?'"></span>
+                                            </div>
+                                            <span class="text-slate-300 text-xs font-medium" x-text="t.assigned_agent ? t.assigned_agent.full_name : 'Unassigned'"></span>
+                                        </div>
+                                    </td>
+
+                                    <!-- Action -->
+                                    <td class="py-3.5 px-4 text-right">
+                                        <button class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-indigo-400 font-semibold text-[11px] transition border border-slate-700">
+                                            Inspect <i class="fa-solid fa-chevron-right ml-1"></i>
+                                        </button>
+                                    </td>
+                                </tr>
+                            </template>
+                            <tr x-show="tickets.length === 0">
+                                <td colspan="8" class="py-12 text-center text-slate-500">
+                                    <i class="fa-regular fa-folder-open text-3xl mb-2"></i>
+                                    <p>No tickets found matching the selected filters.</p>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- VIEW 2: KANBAN BOARD VIEW -->
+            <div x-show="viewMode === 'kanban'" class="grid grid-cols-1 md:grid-cols-4 gap-4" x-transition>
+                <!-- Column: OPEN -->
+                <div class="glass-panel p-4 rounded-2xl border border-slate-800 kanban-col flex flex-col">
+                    <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-800">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                            <span class="text-xs font-bold uppercase tracking-wider text-slate-200">Open Queue</span>
+                        </div>
+                        <span class="text-xs font-mono font-bold text-slate-400 px-2 py-0.5 rounded-full bg-slate-900 border border-slate-800" x-text="getKanbanTickets('open').length"></span>
+                    </div>
+
+                    <div class="space-y-3 overflow-y-auto flex-1 pr-1">
+                        <template x-for="t in getKanbanTickets('open')" :key="t.id">
+                            <div @click="openTicketDetails(t.id)" class="p-3.5 rounded-xl glass-panel glass-panel-interactive cursor-pointer border border-slate-800/80">
+                                <div class="flex items-center justify-between mb-1.5">
+                                    <span class="font-mono text-[10px] text-indigo-400 font-bold" x-text="t.ticket_number"></span>
+                                    <span class="text-[9px] font-mono px-1.5 py-0.5 rounded border"
+                                          :class="{'text-rose-400 border-rose-500/30 bg-rose-500/10': formatSla(t).status === 'breached', 'text-amber-400 border-amber-500/30 bg-amber-500/10': formatSla(t).status === 'risk', 'text-slate-400 border-slate-800': formatSla(t).status === 'normal'}"
+                                          x-text="formatSla(t).text"></span>
+                                </div>
+                                <h4 class="text-xs font-semibold text-slate-200 line-clamp-2 mb-2" x-text="t.title"></h4>
+                                <div class="flex items-center justify-between pt-2 border-t border-slate-800/60 text-[10px]">
+                                    <span class="px-1.5 py-0.5 rounded font-bold uppercase"
+                                          :class="t.priority === 'urgent' ? 'text-rose-400 bg-rose-500/10' : (t.priority === 'high' ? 'text-amber-400 bg-amber-500/10' : 'text-blue-400 bg-blue-500/10')"
+                                          x-text="t.priority"></span>
+                                    <span class="text-slate-400 font-medium" x-text="t.customer ? t.customer.full_name : 'Customer'"></span>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- Column: IN PROGRESS -->
+                <div class="glass-panel p-4 rounded-2xl border border-slate-800 kanban-col flex flex-col">
+                    <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-800">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-blue-400"></span>
+                            <span class="text-xs font-bold uppercase tracking-wider text-slate-200">In Progress</span>
+                        </div>
+                        <span class="text-xs font-mono font-bold text-slate-400 px-2 py-0.5 rounded-full bg-slate-900 border border-slate-800" x-text="getKanbanTickets('in_progress').length"></span>
+                    </div>
+
+                    <div class="space-y-3 overflow-y-auto flex-1 pr-1">
+                        <template x-for="t in getKanbanTickets('in_progress')" :key="t.id">
+                            <div @click="openTicketDetails(t.id)" class="p-3.5 rounded-xl glass-panel glass-panel-interactive cursor-pointer border border-slate-800/80">
+                                <div class="flex items-center justify-between mb-1.5">
+                                    <span class="font-mono text-[10px] text-indigo-400 font-bold" x-text="t.ticket_number"></span>
+                                    <span class="text-[9px] font-mono px-1.5 py-0.5 rounded border"
+                                          :class="{'text-rose-400 border-rose-500/30 bg-rose-500/10': formatSla(t).status === 'breached', 'text-amber-400 border-amber-500/30 bg-amber-500/10': formatSla(t).status === 'risk', 'text-slate-400 border-slate-800': formatSla(t).status === 'normal'}"
+                                          x-text="formatSla(t).text"></span>
+                                </div>
+                                <h4 class="text-xs font-semibold text-slate-200 line-clamp-2 mb-2" x-text="t.title"></h4>
+                                <div class="flex items-center justify-between pt-2 border-t border-slate-800/60 text-[10px]">
+                                    <span class="text-indigo-300 font-medium" x-text="t.assigned_agent ? t.assigned_agent.full_name : 'Unassigned'"></span>
+                                    <span class="text-slate-400 capitalize" x-text="t.category"></span>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- Column: RESOLVED -->
+                <div class="glass-panel p-4 rounded-2xl border border-slate-800 kanban-col flex flex-col">
+                    <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-800">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-purple-400"></span>
+                            <span class="text-xs font-bold uppercase tracking-wider text-slate-200">Resolved</span>
+                        </div>
+                        <span class="text-xs font-mono font-bold text-slate-400 px-2 py-0.5 rounded-full bg-slate-900 border border-slate-800" x-text="getKanbanTickets('resolved').length"></span>
+                    </div>
+
+                    <div class="space-y-3 overflow-y-auto flex-1 pr-1">
+                        <template x-for="t in getKanbanTickets('resolved')" :key="t.id">
+                            <div @click="openTicketDetails(t.id)" class="p-3.5 rounded-xl glass-panel glass-panel-interactive cursor-pointer border border-slate-800/80">
+                                <div class="flex items-center justify-between mb-1.5">
+                                    <span class="font-mono text-[10px] text-purple-400 font-bold" x-text="t.ticket_number"></span>
+                                    <span x-show="t.csat_rating" class="text-amber-400 font-bold text-[10px]">
+                                        <i class="fa-solid fa-star text-[9px]"></i> <span x-text="t.csat_rating"></span>.0
+                                    </span>
+                                </div>
+                                <h4 class="text-xs font-semibold text-slate-200 line-clamp-2 mb-2" x-text="t.title"></h4>
+                                <div class="flex items-center justify-between pt-2 border-t border-slate-800/60 text-[10px] text-slate-400">
+                                    <span>SLA Met</span>
+                                    <span x-text="t.customer ? t.customer.full_name : 'Customer'"></span>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- Column: CLOSED -->
+                <div class="glass-panel p-4 rounded-2xl border border-slate-800 kanban-col flex flex-col">
+                    <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-800">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
+                            <span class="text-xs font-bold uppercase tracking-wider text-slate-200">Archived</span>
+                        </div>
+                        <span class="text-xs font-mono font-bold text-slate-400 px-2 py-0.5 rounded-full bg-slate-900 border border-slate-800" x-text="getKanbanTickets('closed').length"></span>
+                    </div>
+
+                    <div class="space-y-3 overflow-y-auto flex-1 pr-1">
+                        <template x-for="t in getKanbanTickets('closed')" :key="t.id">
+                            <div @click="openTicketDetails(t.id)" class="p-3.5 rounded-xl glass-panel glass-panel-interactive cursor-pointer border border-slate-800/60 opacity-80">
+                                <div class="font-mono text-[10px] text-slate-400 font-semibold mb-1" x-text="t.ticket_number"></div>
+                                <h4 class="text-xs font-medium text-slate-300 line-clamp-2" x-text="t.title"></h4>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= TAB 2: ANALYTICS & KPIS ================= -->
+        <section x-show="activeTab === 'analytics'" x-transition>
+            <div class="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                    <h1 class="text-2xl font-extrabold tracking-tight text-white">Executive Operations & Analytics</h1>
+                    <p class="text-xs text-slate-400 mt-1">Real-time performance metrics, CSAT satisfaction, SLA compliance, and RAG deflection telemetry.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button @click="loadAnalytics()" class="px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs font-semibold text-slate-300 hover:text-white transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-rotate-right"></i> Refresh Stats
+                    </button>
+                </div>
+            </div>
+
+            <!-- KPI Cards Grid -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+                <div class="glass-panel p-5 rounded-2xl border border-slate-800">
+                    <div class="flex items-center justify-between text-slate-400 text-xs font-medium">
+                        <span>Total Inflow</span>
+                        <i class="fa-solid fa-inbox text-indigo-400"></i>
+                    </div>
+                    <div class="text-2xl font-extrabold text-white mt-2 font-mono" x-text="metrics.total_tickets"></div>
+                    <div class="text-[11px] text-slate-400 mt-1 flex items-center gap-1">
+                        <span class="text-emerald-400 font-medium"><i class="fa-solid fa-arrow-trend-up"></i> 100%</span> tracked
+                    </div>
+                </div>
+
+                <div class="glass-panel p-5 rounded-2xl border border-slate-800">
+                    <div class="flex items-center justify-between text-slate-400 text-xs font-medium">
+                        <span>Customer CSAT</span>
+                        <i class="fa-solid fa-star text-amber-400"></i>
+                    </div>
+                    <div class="text-2xl font-extrabold text-amber-400 mt-2 font-mono" x-text="`${metrics.avg_csat_score || 4.8} / 5.0`"></div>
+                    <div class="text-[11px] text-slate-400 mt-1" x-text="`${metrics.total_csat_responses || 5} Verified Ratings`"></div>
+                </div>
+
+                <div class="glass-panel p-5 rounded-2xl border border-slate-800">
+                    <div class="flex items-center justify-between text-slate-400 text-xs font-medium">
+                        <span>AI Deflection Rate</span>
+                        <i class="fa-solid fa-shield-halved text-emerald-400"></i>
+                    </div>
+                    <div class="text-2xl font-extrabold text-emerald-400 mt-2 font-mono" x-text="`${deflectedTicketsCount} Deflected`"></div>
+                    <div class="text-[11px] text-slate-400 mt-1">Self-service resolved with zero human effort</div>
+                </div>
+
+                <div class="glass-panel p-5 rounded-2xl border border-slate-800">
+                    <div class="flex items-center justify-between text-slate-400 text-xs font-medium">
+                        <span>Avg Resolution Time</span>
+                        <i class="fa-solid fa-stopwatch text-indigo-400"></i>
+                    </div>
+                    <div class="text-2xl font-extrabold text-indigo-300 mt-2 font-mono" x-text="`${metrics.avg_resolution_hours}h`"></div>
+                    <div class="text-[11px] text-slate-400 mt-1">Target SLA: 24h</div>
+                </div>
+            </div>
+
+            <!-- Charts Grid -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+                <!-- Trend Line Chart -->
+                <div class="lg:col-span-2 glass-panel p-5 rounded-2xl border border-slate-800">
+                    <h3 class="text-sm font-bold text-slate-200 mb-4 flex items-center justify-between">
+                        <span>Ticket Inbound vs Resolution Volume</span>
+                        <span class="text-xs text-slate-400 font-normal">Last 7 Days</span>
+                    </h3>
+                    <div class="h-64">
+                        <canvas id="trendChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Category Doughnut -->
+                <div class="glass-panel p-5 rounded-2xl border border-slate-800">
+                    <h3 class="text-sm font-bold text-slate-200 mb-4">Category Distribution</h3>
+                    <div class="h-64">
+                        <canvas id="categoryChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Agent Performance Leaderboard -->
+            <div class="glass-panel p-5 rounded-2xl border border-slate-800">
+                <h3 class="text-sm font-bold text-slate-200 mb-4 flex items-center gap-2">
+                    <i class="fa-solid fa-trophy text-amber-400"></i> Support Team Performance Leaderboard
+                </h3>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-900/80 text-slate-400 border-b border-slate-800 uppercase text-[10px] font-semibold">
+                            <tr>
+                                <th class="py-2.5 px-4">Agent</th>
+                                <th class="py-2.5 px-4">Assigned Tickets</th>
+                                <th class="py-2.5 px-4">Resolved Tickets</th>
+                                <th class="py-2.5 px-4">Avg Resolution SLA</th>
+                                <th class="py-2.5 px-4">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-800/60">
+                            <template x-for="agent in agentLeaderboard" :key="agent.agent_id">
+                                <tr class="hover:bg-slate-900/40">
+                                    <td class="py-3 px-4 flex items-center gap-2">
+                                        <div class="w-7 h-7 rounded-full bg-indigo-600/30 text-indigo-300 font-bold flex items-center justify-center text-xs">
+                                            <span x-text="agent.name.charAt(0)"></span>
+                                        </div>
+                                        <div>
+                                            <div class="font-medium text-slate-200" x-text="agent.name"></div>
+                                            <div class="text-[10px] text-slate-400" x-text="agent.email"></div>
+                                        </div>
+                                    </td>
+                                    <td class="py-3 px-4 font-mono font-semibold" x-text="agent.assigned_count"></td>
+                                    <td class="py-3 px-4 font-mono font-semibold text-emerald-400" x-text="agent.resolved_count"></td>
+                                    <td class="py-3 px-4 font-mono text-slate-300" x-text="`${agent.avg_resolution_hours}h`"></td>
+                                    <td class="py-3 px-4">
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Active</span>
+                                    </td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= TAB 3: CUSTOMER PORTAL ================= -->
+        <section x-show="activeTab === 'customer_portal'" x-transition>
+            <div class="max-w-3xl mx-auto">
+                <div class="mb-6 text-center">
+                    <h1 class="text-2xl font-extrabold tracking-tight text-white">Customer Help Center & Smart Deflection</h1>
+                    <p class="text-xs text-slate-400 mt-1">Start typing your inquiry. Our AI searches our documentation in real-time to solve your problem before you submit!</p>
+                </div>
+
+                <!-- Submit Ticket Card -->
+                <div class="glass-panel p-6 rounded-2xl border border-slate-800 mb-8 shadow-xl">
+                    <h3 class="text-sm font-bold text-slate-200 mb-4 flex items-center gap-2">
+                        <i class="fa-solid fa-pen-to-square text-indigo-400"></i> Open a Support Request
+                    </h3>
+
+                    <div class="space-y-4 text-xs">
+                        <div>
+                            <label class="block text-slate-400 mb-1 font-medium">Issue Subject</label>
+                            <input type="text" x-model="newTicket.title" @input.debounce.300ms="checkDeflection()"
+                                   placeholder="e.g. Double charged on my subscription invoice or need password reset"
+                                   class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 text-xs focus:outline-none focus:border-indigo-500">
+                        </div>
+
+                        <!-- LIVE AI DEFLECTION RECOMMENDED ARTICLES -->
+                        <div x-show="deflectionArticles.length > 0" class="glass-panel p-4 rounded-xl border border-indigo-500/40 bg-gradient-to-r from-indigo-950/40 to-slate-900/60" x-transition>
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-xs font-bold text-indigo-300 flex items-center gap-2">
+                                    <i class="fa-solid fa-bolt text-amber-400 animate-pulse"></i> Instant AI Solution Found (Self-Service RAG)
+                                </span>
+                                <span class="text-[10px] text-slate-400">Does this solve your problem?</span>
+                            </div>
+
+                            <template x-for="art in deflectionArticles" :key="art.id">
+                                <div class="p-3 mb-2 rounded-lg bg-slate-900/90 border border-slate-800 text-xs">
+                                    <div class="font-semibold text-slate-200 flex items-center justify-between">
+                                        <span x-text="art.title"></span>
+                                        <span class="text-[10px] text-emerald-400 font-mono font-bold" x-text="`${Math.round(art.relevance_score * 100)}% match`"></span>
+                                    </div>
+                                    <p class="text-slate-400 text-[11px] mt-1 leading-relaxed" x-text="art.content"></p>
+                                    <div class="mt-2 flex justify-end">
+                                        <button @click="solveWithDeflection(art.title)" class="px-2.5 py-1 rounded-lg bg-emerald-600/30 hover:bg-emerald-600 text-emerald-300 hover:text-white font-semibold text-[10px] transition border border-emerald-500/40 flex items-center gap-1">
+                                            <i class="fa-solid fa-circle-check"></i> Yes, this solved my issue! (Cancel ticket)
+                                        </button>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+
+                        <div>
+                            <label class="block text-slate-400 mb-1 font-medium">Detailed Description</label>
+                            <textarea rows="4" x-model="newTicket.description" @input.debounce.300ms="checkDeflection()"
+                                      placeholder="Describe what happened, error messages, and steps to reproduce..."
+                                      class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 text-xs focus:outline-none focus:border-indigo-500"></textarea>
+                        </div>
+
+                        <div>
+                            <label class="block text-slate-400 mb-1 font-medium">Category (Optional - AI will detect if left empty)</label>
+                            <select x-model="newTicket.category" class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 text-xs focus:outline-none focus:border-indigo-500">
+                                <option value="">Let AI Auto-Detect (Recommended)</option>
+                                <option value="billing">Billing & Payments</option>
+                                <option value="technical">Technical Support</option>
+                                <option value="account">Account Access</option>
+                                <option value="bug">Software Bug</option>
+                                <option value="feature_request">Feature Request</option>
+                            </select>
+                        </div>
+
+                        <div class="pt-2">
+                            <button @click="createNewTicket()" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs transition shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-2">
+                                <i class="fa-solid fa-paper-plane"></i> Submit Ticket with AI Triage
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= TAB 4: AI PLAYGROUND ================= -->
+        <section x-show="activeTab === 'playground'" x-transition>
+            <div class="max-w-4xl mx-auto">
+                <div class="mb-6">
+                    <h1 class="text-2xl font-extrabold tracking-tight text-white flex items-center gap-2">
+                        <i class="fa-solid fa-wand-magic-sparkles text-indigo-400"></i>
+                        <span>AI Triage & NLP Diagnostics Playground</span>
+                    </h1>
+                    <p class="text-xs text-slate-400 mt-1">Test the classification model, urgency detector, sentiment lexicon, and response draft generator live with any raw customer text.</p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <!-- Input Pane -->
+                    <div class="glass-panel p-5 rounded-2xl border border-slate-800">
+                        <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider mb-3">Customer Input Query</h3>
+                        <div class="space-y-3 text-xs">
+                            <div>
+                                <label class="block text-slate-400 mb-1 font-medium">Ticket Title</label>
+                                <input type="text" x-model="playgroundInput.title" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 focus:outline-none focus:border-indigo-500 text-xs">
+                            </div>
+
+                            <div>
+                                <label class="block text-slate-400 mb-1 font-medium">Customer Message Body</label>
+                                <textarea rows="6" x-model="playgroundInput.description" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 focus:outline-none focus:border-indigo-500 text-xs"></textarea>
+                            </div>
+
+                            <button @click="runPlayground()" :disabled="playgroundLoading"
+                                    class="w-full py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-pink-600 hover:from-indigo-500 hover:to-pink-500 text-white font-semibold text-xs shadow-lg transition flex items-center justify-center gap-2">
+                                <i class="fa-solid" :class="playgroundLoading ? 'fa-spinner fa-spin' : 'fa-bolt'"></i>
+                                <span x-text="playgroundLoading ? 'Analyzing NLP Semantics...' : 'Run Real-time AI Diagnostics'"></span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Output Diagnostics Pane -->
+                    <div class="glass-panel p-5 rounded-2xl border border-slate-800">
+                        <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider mb-3">AI Diagnostic Telemetry</h3>
+
+                        <div x-show="!playgroundResult" class="py-16 text-center text-slate-500 text-xs">
+                            <i class="fa-solid fa-microchip text-3xl mb-2 text-slate-600"></i>
+                            <p>Click "Run Real-time AI Diagnostics" to inspect classification telemetry.</p>
+                        </div>
+
+                        <div x-show="playgroundResult" class="space-y-3 text-xs" x-transition>
+                            <!-- Category & Confidence -->
+                            <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center justify-between">
+                                <div>
+                                    <span class="text-slate-400 text-[11px] block">Detected Category</span>
+                                    <span class="font-bold text-indigo-400 text-sm uppercase" x-text="playgroundResult ? playgroundResult.category : ''"></span>
+                                </div>
+                                <div class="text-right">
+                                    <span class="text-slate-400 text-[11px] block">Confidence</span>
+                                    <span class="font-mono font-bold text-slate-200" x-text="playgroundResult ? `${Math.round(playgroundResult.confidence_score * 100)}%` : ''"></span>
+                                </div>
+                            </div>
+
+                            <!-- Urgency & Sentiment -->
+                            <div class="grid grid-cols-2 gap-2">
+                                <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800">
+                                    <span class="text-slate-400 text-[10px] block">Priority & Urgency</span>
+                                    <span class="font-bold text-sm uppercase" :class="playgroundResult && playgroundResult.priority === 'urgent' ? 'text-rose-400' : 'text-amber-400'"
+                                          x-text="playgroundResult ? `${playgroundResult.priority} (${playgroundResult.urgency_score}/10)` : ''"></span>
+                                </div>
+                                <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800">
+                                    <span class="text-slate-400 text-[10px] block">Sentiment</span>
+                                    <span class="font-bold text-sm capitalize" :class="playgroundResult && playgroundResult.sentiment === 'frustrated' ? 'text-rose-400' : 'text-emerald-400'"
+                                          x-text="playgroundResult ? `${playgroundResult.sentiment} (${playgroundResult.sentiment_score})` : ''"></span>
+                                </div>
+                            </div>
+
+                            <!-- Generated Suggested Reply -->
+                            <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800">
+                                <span class="text-slate-400 text-[10px] block mb-1">Generated Response Draft</span>
+                                <div class="p-2.5 rounded-lg bg-slate-950/90 text-slate-300 font-mono text-[11px] whitespace-pre-wrap max-h-48 overflow-y-auto"
+                                     x-text="playgroundResult ? playgroundResult.suggested_response : ''"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ================= TICKET DETAILS & AI COPILOT DRAWER ================= -->
+    <div x-show="ticketDrawerOpen" class="fixed inset-0 z-50 overflow-hidden" x-transition>
+        <!-- Backdrop -->
+        <div class="absolute inset-0 bg-black/70 backdrop-blur-md transition-opacity" @click="ticketDrawerOpen = false"></div>
+
+        <div class="fixed inset-y-0 right-0 max-w-full flex pl-10">
+            <div class="w-screen max-w-2xl bg-slate-950 border-l border-slate-800 shadow-2xl flex flex-col">
+                
+                <!-- Drawer Header -->
+                <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/60">
+                    <div class="flex items-center gap-3">
+                        <span class="font-mono text-xs text-indigo-400 font-bold px-2 py-1 rounded bg-indigo-500/10 border border-indigo-500/30"
+                              x-text="selectedTicket ? selectedTicket.ticket_number : ''"></span>
+                        <h2 class="text-sm font-bold text-slate-100 line-clamp-1" x-text="selectedTicket ? selectedTicket.title : ''"></h2>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button @click="openIncidentReport(selectedTicket)" class="px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-white bg-slate-800/80 hover:bg-slate-700 transition text-xs font-semibold flex items-center gap-1.5 border border-slate-700" title="Incident Report">
+                            <i class="fa-solid fa-file-invoice text-indigo-400"></i> Report
+                        </button>
+                        <button @click="ticketDrawerOpen = false" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
+                            <i class="fa-solid fa-xmark text-sm"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Drawer Content -->
+                <div class="flex-1 overflow-y-auto p-6 space-y-6">
+
+                    <!-- LIFECYCLE STEPPER TIMELINE -->
+                    <div class="glass-panel p-4 rounded-xl border border-slate-800">
+                        <div class="flex items-center justify-between text-[11px] font-semibold text-slate-400">
+                            <div class="flex items-center gap-1.5 text-emerald-400">
+                                <i class="fa-solid fa-circle-check"></i> Created
+                            </div>
+                            <span class="h-0.5 w-6 bg-emerald-500/40"></span>
+                            <div class="flex items-center gap-1.5 text-indigo-400">
+                                <i class="fa-solid fa-wand-magic-sparkles"></i> AI Triaged
+                            </div>
+                            <span class="h-0.5 w-6" :class="selectedTicket && selectedTicket.assigned_to_id ? 'bg-indigo-500/40' : 'bg-slate-800'"></span>
+                            <div class="flex items-center gap-1.5" :class="selectedTicket && selectedTicket.assigned_to_id ? 'text-indigo-300' : 'text-slate-600'">
+                                <i class="fa-solid fa-user-check"></i> Assigned
+                            </div>
+                            <span class="h-0.5 w-6" :class="selectedTicket && (selectedTicket.status === 'resolved' || selectedTicket.status === 'closed') ? 'bg-purple-500/40' : 'bg-slate-800'"></span>
+                            <div class="flex items-center gap-1.5" :class="selectedTicket && (selectedTicket.status === 'resolved' || selectedTicket.status === 'closed') ? 'text-purple-400' : 'text-slate-600'">
+                                <i class="fa-solid fa-flag-checkered"></i> Resolved
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- AI Intelligence Hub Box -->
+                    <div class="glass-panel p-4 rounded-2xl border border-indigo-500/30 bg-gradient-to-br from-indigo-950/20 via-slate-900/40 to-slate-950">
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="text-xs font-bold text-indigo-300 uppercase tracking-wider flex items-center gap-1.5">
+                                <i class="fa-solid fa-microchip text-pink-400"></i> AI Co-Pilot Diagnostics
+                            </span>
+                            <button @click="reanalyzeTicketAI(selectedTicket.id)" class="text-[11px] text-slate-400 hover:text-indigo-300 transition flex items-center gap-1">
+                                <i class="fa-solid fa-arrows-rotate"></i> Re-Analyze
+                            </button>
+                        </div>
+
+                        <div class="grid grid-cols-3 gap-2 text-center text-xs mb-3">
+                            <div class="bg-slate-900/90 p-2 rounded-xl border border-slate-800">
+                                <span class="text-[10px] text-slate-400 block">Category</span>
+                                <span class="font-bold text-indigo-400 capitalize" x-text="selectedTicket ? selectedTicket.category.replace('_', ' ') : ''"></span>
+                            </div>
+                            <div class="bg-slate-900/90 p-2 rounded-xl border border-slate-800">
+                                <span class="text-[10px] text-slate-400 block">Urgency Meter</span>
+                                <span class="font-bold text-amber-400 font-mono" x-text="selectedTicket ? `${selectedTicket.ai_urgency_score || 5}/10` : ''"></span>
+                            </div>
+                            <div class="bg-slate-900/90 p-2 rounded-xl border border-slate-800">
+                                <span class="text-[10px] text-slate-400 block">Sentiment</span>
+                                <span class="font-bold capitalize" :class="selectedTicket && selectedTicket.ai_sentiment === 'frustrated' ? 'text-rose-400' : 'text-slate-300'"
+                                      x-text="selectedTicket ? selectedTicket.ai_sentiment : ''"></span>
+                            </div>
+                        </div>
+
+                        <!-- MULTI-TONE AI PERSONA STUDIO -->
+                        <div class="mb-2">
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="text-[10px] text-slate-400 font-semibold uppercase tracking-wider">AI Persona Tone</span>
+                                <span x-show="toneLoading" class="text-[10px] text-indigo-400 flex items-center gap-1">
+                                    <i class="fa-solid fa-spinner fa-spin"></i> Regenerating...
+                                </span>
+                            </div>
+                            <div class="grid grid-cols-4 gap-1 text-[11px]">
+                                <button @click="changeAiTone('empathetic')"
+                                        :class="selectedTone === 'empathetic' ? 'bg-indigo-600 text-white font-semibold' : 'bg-slate-900/80 text-slate-400 hover:text-white'"
+                                        class="py-1 px-2 rounded-lg transition border border-slate-800">
+                                    🤝 Empathetic
+                                </button>
+                                <button @click="changeAiTone('technical')"
+                                        :class="selectedTone === 'technical' ? 'bg-indigo-600 text-white font-semibold' : 'bg-slate-900/80 text-slate-400 hover:text-white'"
+                                        class="py-1 px-2 rounded-lg transition border border-slate-800">
+                                    💻 Technical
+                                </button>
+                                <button @click="changeAiTone('executive')"
+                                        :class="selectedTone === 'executive' ? 'bg-indigo-600 text-white font-semibold' : 'bg-slate-900/80 text-slate-400 hover:text-white'"
+                                        class="py-1 px-2 rounded-lg transition border border-slate-800">
+                                    👔 Executive
+                                </button>
+                                <button @click="changeAiTone('concise')"
+                                        :class="selectedTone === 'concise' ? 'bg-indigo-600 text-white font-semibold' : 'bg-slate-900/80 text-slate-400 hover:text-white'"
+                                        class="py-1 px-2 rounded-lg transition border border-slate-800">
+                                    ⚡ Concise
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Suggested AI Response Draft -->
+                        <div class="bg-slate-900/90 p-3 rounded-xl border border-slate-800 text-xs">
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="text-[10px] text-indigo-300 font-semibold uppercase tracking-wider">Generated Co-Pilot Draft</span>
+                                <button @click="useSuggestedResponse()" class="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition flex items-center gap-1">
+                                    <i class="fa-solid fa-copy"></i> Use Suggestion
+                                </button>
+                            </div>
+                            <p class="text-slate-300 text-[11px] font-mono leading-relaxed max-h-32 overflow-y-auto whitespace-pre-wrap"
+                               x-text="selectedTicket ? selectedTicket.ai_suggested_response : 'No suggestion generated.'"></p>
+                        </div>
+                    </div>
+
+                    <!-- CSAT RATING WIDGET (For Resolved/Closed Tickets) -->
+                    <div x-show="selectedTicket && (selectedTicket.status === 'resolved' || selectedTicket.status === 'closed')"
+                         class="glass-panel p-4 rounded-xl border border-amber-500/30 bg-amber-950/10 text-xs" x-transition>
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-amber-400 font-bold uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+                                <i class="fa-solid fa-star"></i> Customer Satisfaction (CSAT)
+                            </span>
+                            <span x-show="selectedTicket && selectedTicket.csat_rating" class="text-xs text-amber-300 font-bold" x-text="`Rated: ${selectedTicket.csat_rating}/5 Stars`"></span>
+                        </div>
+
+                        <div x-show="selectedTicket && !selectedTicket.csat_rating">
+                            <p class="text-slate-400 text-[11px] mb-2">How satisfied were you with this resolution?</p>
+                            <div class="flex items-center gap-2 mb-2">
+                                <template x-for="star in [1, 2, 3, 4, 5]" :key="star">
+                                    <button @click="csatRating = star" type="button" class="text-lg transition"
+                                            :class="star <= csatRating ? 'text-amber-400' : 'text-slate-700 hover:text-amber-300'">
+                                        ★
+                                    </button>
+                                </template>
+                            </div>
+                            <input type="text" x-model="csatFeedback" placeholder="Optional feedback (e.g. Fast resolution, very helpful agent!)..."
+                                   class="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-200 text-xs mb-2">
+                            <button @click="submitCsat()" :disabled="csatSubmitting"
+                                    class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs transition">
+                                <span x-text="csatSubmitting ? 'Submitting...' : 'Submit Satisfaction Rating'"></span>
+                            </button>
+                        </div>
+
+                        <div x-show="selectedTicket && selectedTicket.csat_rating" class="text-slate-300 text-xs">
+                            <span class="text-slate-400">Feedback:</span> <span class="italic" x-text="selectedTicket.csat_feedback || 'No written feedback provided.'"></span>
+                        </div>
+                    </div>
+
+                    <!-- Status & Assignment Controls -->
+                    <div class="grid grid-cols-2 gap-3 text-xs">
+                        <div>
+                            <label class="block text-slate-400 mb-1 text-[11px] font-medium">Ticket Status</label>
+                            <select @change="updateTicketStatus(selectedTicket.id, $event.target.value)"
+                                    class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 text-xs">
+                                <option value="open" :selected="selectedTicket && selectedTicket.status === 'open'">Open</option>
+                                <option value="in_progress" :selected="selectedTicket && selectedTicket.status === 'in_progress'">In Progress</option>
+                                <option value="resolved" :selected="selectedTicket && selectedTicket.status === 'resolved'">Resolved</option>
+                                <option value="closed" :selected="selectedTicket && selectedTicket.status === 'closed'">Closed</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-slate-400 mb-1 text-[11px] font-medium">Assigned Agent</label>
+                            <select @change="assignTicket(selectedTicket.id, $event.target.value)"
+                                    class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 text-xs">
+                                <option value="">Unassigned</option>
+                                <template x-for="ag in agents" :key="ag.id">
+                                    <option :value="ag.id" :selected="selectedTicket && selectedTicket.assigned_to_id === ag.id" x-text="ag.full_name"></option>
+                                </template>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Original Description -->
+                    <div class="glass-panel p-4 rounded-xl border border-slate-800 text-xs">
+                        <span class="text-[10px] text-slate-400 font-semibold uppercase tracking-wider block mb-1">Customer Problem Description</span>
+                        <p class="text-slate-200 leading-relaxed whitespace-pre-wrap" x-text="selectedTicket ? selectedTicket.description : ''"></p>
+                    </div>
+
+                    <!-- Conversation Message Thread -->
+                    <div class="space-y-3">
+                        <span class="text-xs font-bold text-slate-300 uppercase tracking-wider block">Conversation History</span>
+                        
+                        <template x-for="msg in (selectedTicket ? selectedTicket.messages : [])" :key="msg.id">
+                            <div class="p-3.5 rounded-xl text-xs"
+                                 :class="msg.is_internal_note ? 'bg-amber-950/20 border border-amber-500/30' : (msg.sender_type === 'customer' ? 'bg-slate-900 border border-slate-800' : 'bg-indigo-950/30 border border-indigo-500/30')">
+                                <div class="flex items-center justify-between mb-1.5">
+                                    <span class="font-semibold text-[11px]"
+                                          :class="msg.is_internal_note ? 'text-amber-400' : (msg.sender_type === 'customer' ? 'text-slate-300' : 'text-indigo-400')"
+                                          x-text="msg.is_internal_note ? '🔒 Internal Staff Note' : (msg.sender ? msg.sender.full_name : 'Support Agent')"></span>
+                                    <span class="text-[10px] text-slate-500 font-mono" x-text="new Date(msg.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})"></span>
+                                </div>
+                                <p class="text-slate-200 text-xs whitespace-pre-wrap leading-relaxed" x-text="msg.content"></p>
+                            </div>
+                        </template>
+                    </div>
+
+                </div>
+
+                <!-- Reply Composer Box -->
+                <div class="p-4 border-t border-slate-800 bg-slate-900/60">
+                    <div class="flex items-center justify-between mb-2 text-xs">
+                        <span class="text-slate-400 text-[11px]">Compose Response</span>
+                        <label class="flex items-center gap-1.5 text-[11px] text-amber-400 cursor-pointer">
+                            <input type="checkbox" x-model="isInternalNote" class="rounded bg-slate-800 border-slate-700">
+                            <span>Internal Staff Note Only</span>
+                        </label>
+                    </div>
+                    <textarea rows="3" x-model="replyContent" placeholder="Type your reply here..."
+                              class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 text-xs focus:outline-none focus:border-indigo-500"></textarea>
+                    <div class="flex justify-end mt-2">
+                        <button @click="sendReply()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs shadow-lg transition flex items-center gap-2">
+                            <i class="fa-solid fa-paper-plane"></i> Send Reply
+                        </button>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: New Ticket -->
+    <div x-show="showNewTicketModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" x-transition>
+        <div class="w-full max-w-lg glass-panel p-6 rounded-2xl border border-slate-800 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-ticket text-indigo-400"></i> Create Support Ticket
+                </h3>
+                <button @click="showNewTicketModal = false" class="text-slate-400 hover:text-white">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="space-y-4 text-xs">
+                <div>
+                    <label class="block text-slate-400 mb-1 font-medium">Subject</label>
+                    <input type="text" x-model="newTicket.title" placeholder="Summary of the issue"
+                           class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 focus:outline-none focus:border-indigo-500">
+                </div>
+                <div>
+                    <label class="block text-slate-400 mb-1 font-medium">Details</label>
+                    <textarea rows="4" x-model="newTicket.description" placeholder="Provide full context for AI triage..."
+                              class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 focus:outline-none focus:border-indigo-500"></textarea>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button @click="showNewTicketModal = false" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold">Cancel</button>
+                    <button @click="createNewTicket()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold shadow-lg shadow-indigo-600/30">
+                        Create Ticket
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Incident Summary Report (Printable) -->
+    <div x-show="showIncidentReportModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md" x-transition>
+        <div class="w-full max-w-2xl glass-panel p-6 rounded-2xl border border-slate-700 shadow-2xl overflow-y-auto max-h-[90vh]">
+            <div class="flex items-center justify-between pb-4 border-b border-slate-800 mb-4">
+                <div class="flex items-center gap-3">
+                    <div class="w-8 h-8 rounded-lg bg-indigo-600/20 text-indigo-400 flex items-center justify-center font-bold">
+                        <i class="fa-solid fa-file-invoice"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-bold text-white">Incident & SLA Summary Report</h3>
+                        <p class="text-[11px] text-slate-400">Formal Post-Mortem & Resolution Record</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 no-print">
+                    <button @click="printIncidentReport()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-1.5">
+                        <i class="fa-solid fa-print"></i> Print Report
+                    </button>
+                    <button @click="closeIncidentReport()" class="p-1.5 rounded-lg text-slate-400 hover:text-white">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Report Body -->
+            <div class="space-y-4 text-xs">
+                <div class="grid grid-cols-2 gap-4 p-4 rounded-xl bg-slate-900 border border-slate-800">
+                    <div>
+                        <span class="text-slate-400 text-[10px] uppercase font-semibold">Incident ID</span>
+                        <div class="font-mono text-sm font-bold text-indigo-400" x-text="selectedTicket ? selectedTicket.ticket_number : ''"></div>
+                    </div>
+                    <div>
+                        <span class="text-slate-400 text-[10px] uppercase font-semibold">Priority & Urgency</span>
+                        <div class="font-bold uppercase" :class="selectedTicket && selectedTicket.priority === 'urgent' ? 'text-rose-400' : 'text-amber-400'"
+                             x-text="selectedTicket ? `${selectedTicket.priority} (${selectedTicket.ai_urgency_score}/10)` : ''"></div>
+                    </div>
+                    <div>
+                        <span class="text-slate-400 text-[10px] uppercase font-semibold">Customer Account</span>
+                        <div class="font-semibold text-slate-200" x-text="selectedTicket && selectedTicket.customer ? selectedTicket.customer.full_name : 'Customer'"></div>
+                    </div>
+                    <div>
+                        <span class="text-slate-400 text-[10px] uppercase font-semibold">Assigned Responder</span>
+                        <div class="font-semibold text-slate-200" x-text="selectedTicket && selectedTicket.assigned_agent ? selectedTicket.assigned_agent.full_name : 'Unassigned'"></div>
+                    </div>
+                </div>
+
+                <div class="p-4 rounded-xl bg-slate-900 border border-slate-800">
+                    <span class="text-slate-400 text-[10px] uppercase font-semibold block mb-1">Incident Summary & Customer Report</span>
+                    <h4 class="font-bold text-slate-100 mb-1" x-text="selectedTicket ? selectedTicket.title : ''"></h4>
+                    <p class="text-slate-300 leading-relaxed whitespace-pre-wrap text-[11px]" x-text="selectedTicket ? selectedTicket.description : ''"></p>
+                </div>
+
+                <div class="p-4 rounded-xl bg-slate-900 border border-slate-800">
+                    <span class="text-slate-400 text-[10px] uppercase font-semibold block mb-1">AI Diagnostic Assessment</span>
+                    <div class="grid grid-cols-3 gap-2 text-center text-[11px] mb-2">
+                        <div class="p-2 rounded bg-slate-950 border border-slate-800">
+                            <span class="text-[10px] text-slate-500 block">Category</span>
+                            <span class="font-bold text-indigo-400 capitalize" x-text="selectedTicket ? selectedTicket.category : ''"></span>
+                        </div>
+                        <div class="p-2 rounded bg-slate-950 border border-slate-800">
+                            <span class="text-[10px] text-slate-500 block">Sentiment Polarity</span>
+                            <span class="font-bold capitalize" x-text="selectedTicket ? `${selectedTicket.ai_sentiment} (${selectedTicket.ai_sentiment_score})` : ''"></span>
+                        </div>
+                        <div class="p-2 rounded bg-slate-950 border border-slate-800">
+                            <span class="text-[10px] text-slate-500 block">CSAT Score</span>
+                            <span class="font-bold text-amber-400" x-text="selectedTicket && selectedTicket.csat_rating ? `${selectedTicket.csat_rating}/5 ⭐` : 'Pending'"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="/static/js/app.js"></script>
+</body>
+</html>

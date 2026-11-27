@@ -1,0 +1,55 @@
+services:
+  # =================================================================
+  # FastAPI Application Service
+  # =================================================================
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: autoticket_api
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - ENVIRONMENT=production
+      - DEBUG=False
+      - DATABASE_URL=postgresql+asyncpg://postgres:postgres@db:5432/support_tickets_db
+      - SECRET_KEY=enterprise-jwt-super-secret-key-32-characters-minimum
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - autoticket_network
+
+  # =================================================================
+  # PostgreSQL 16 Database
+  # =================================================================
+  db:
+    image: postgres:16-alpine
+    container_name: autoticket_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: support_tickets_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d support_tickets_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - autoticket_network
+
+networks:
+  autoticket_network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+    driver: local
